@@ -37,13 +37,13 @@ dependencies = [
 
 [project.optional-dependencies]
 asymmetric-auth = [
-    "cryptography>=50,<51",
+    "cryptography>=50,<52",
 ]
 postgres = [
     "psycopg[binary,pool]>=3.3,<4",
 ]
 test = [
-    "cryptography>=50,<51",
+    "cryptography>=50,<52",
     "httpx2>=2,<3",
     "PyYAML>=6.0.3,<7",
     "pytest>=8,<10",
@@ -54,7 +54,7 @@ test = [
 ]
 dev = [
     "build>=1.2,<2.0",
-    "cryptography>=50,<51",
+    "cryptography>=50,<52",
     "httpx2>=2,<3",
     "mypy>=1.11,<3.0",
     "pip-audit>=2.10,<3.0",
