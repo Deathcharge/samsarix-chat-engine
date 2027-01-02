@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Samsarix LLC. SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Samsarix Chat Engine demo</title>
+<style>
+  :root { color-scheme: light dark; --text: light-dark(#1d1f27, #eceef4); --muted: light-dark(#5d6272, #a0a5b5); --page: light-dark(#eef0f6, #0f1014); --card: light-dark(#fff, #17181d); --line: light-dark(#dfe2ea, #2e3039); }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 28px 20px; background: var(--page); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 980px; margin: 0 auto; }
+  h1 { font-size: 1.5rem; line-height: 1.25; margin: 0 0 4px; }
+  p { margin: 0 0 18px; color: var(--muted); }
+  .people { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+  .people h2 { font-size: .95rem; margin: 0 0 6px; }
+  samsarix-chat { height: min(520px, 62vh); }
+  samsarix-chat.second { --samsarix-accent: #0d7f6c; }
+  pre { margin: 22px 0 8px; padding: 14px 16px; overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font-size: .85rem; }
+  a { color: inherit; }
+</style>
+<script src="/embed/samsarix-chat.js"></script>
+</head>
+<body>
+<main>
+  <h1>One room, two people, and a bot</h1>
+  <p>Write as Ana and watch Ben's side. Try <code>/roll 20</code>, a reaction, a reply, or an edit.</p>
+  <div class="people">
+    <section><h2>Ana's screen</h2><samsarix-chat room="demo" username="Ana"></samsarix-chat></section>
+    <section><h2>Ben's screen</h2><samsarix-chat class="second" room="demo" username="Ben"></samsarix-chat></section>
+  </div>
+  <pre><code>&lt;script src="<span id="origin"></span>/embed/samsarix-chat.js"&gt;&lt;/script&gt;
+&lt;samsarix-chat room="demo" username="Ana"&gt;&lt;/samsarix-chat&gt;</code></pre>
+  <p>Those two lines are one of the boxes above. <a href="/docs">The HTTP API is documented here.</a></p>
+</main>
+<script>document.getElementById("origin").textContent = location.origin;</script>
+</body>
+</html>

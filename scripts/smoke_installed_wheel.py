@@ -295,6 +295,9 @@ def main() -> int:
                     time.sleep(0.2)
             else:
                 raise RuntimeError("installed-wheel server did not become ready")
+            with urlopen(base_url + "/embed/samsarix-chat.js", timeout=5) as element:  # noqa: S310 - loopback server
+                if b"customElements.define" not in element.read():
+                    raise RuntimeError("installed wheel does not serve the chat element")
             if not server_thread.is_alive():
                 raise RuntimeError("installed-wheel server exited before becoming ready")
 

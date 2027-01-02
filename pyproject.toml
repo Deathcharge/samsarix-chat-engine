@@ -16,7 +16,7 @@ authors = [
 maintainers = [
     {name = "Samsarix Support", email = "support@samsarix.com"},
 ]
-keywords = ["chat", "fastapi", "jwks", "sqlite", "webhook", "websocket"]
+keywords = ["bot", "chat", "chat-widget", "fastapi", "jwks", "sqlite", "webhook", "websocket"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
@@ -33,6 +33,7 @@ dependencies = [
     "fastapi>=0.140,<1.0",
     "PyJWT>=2.13,<3",
     "uvicorn[standard]>=0.30,<1.0",
+    "websockets>=13,<18",
 ]
 
 [project.optional-dependencies]
@@ -82,6 +83,9 @@ Support = "https://samsarix.com"
 
 [tool.setuptools.packages.find]
 include = ["samsarix_chat_engine*", "helix_chat_engine*"]
+
+[tool.setuptools.package-data]
+samsarix_chat_engine = ["web/*"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"

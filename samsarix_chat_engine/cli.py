@@ -41,6 +41,10 @@ def build_parser() -> argparse.ArgumentParser:
         choices=("critical", "error", "warning", "info", "debug"),
         default="info",
     )
+    demo = subparsers.add_parser("demo", help="open a chat room with two people and a bot in your browser")
+    demo.add_argument("--port", type=int, default=8000, help="loopback port (default: 8000)")
+    demo.add_argument("--database", type=Path, help="keep the conversation in this SQLite file")
+    demo.add_argument("--no-browser", action="store_true", help="print the address instead of opening it")
     token = subparsers.add_parser("token", help="manage short-lived application access tokens")
     token_commands = token.add_subparsers(dest="token_command", required=True)
     issue = token_commands.add_parser("issue", help="issue a signed access token")
@@ -89,6 +93,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     parser = build_parser()
     args = parser.parse_args(argv)
+    if args.command == "demo":
+        from .demo import run_demo
+
+        if not 1 <= args.port <= 65_535:
+            parser.error("--port must be between 1 and 65535")
+        return run_demo(args.port, args.database, open_browser=not args.no_browser)
     try:
         settings = Settings.from_env()
         if args.command in {"serve", "database"} and args.database is not None:

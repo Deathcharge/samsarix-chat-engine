@@ -7,6 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import pathlib
 import sqlite3
 import time
 import uuid
@@ -21,7 +22,7 @@ from urllib.parse import urlparse
 from fastapi import APIRouter, Depends, FastAPI, Header, Path, Query, Request, Response, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.security import APIKeyHeader, HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import TypeAdapter, ValidationError
 from starlette.background import BackgroundTask
@@ -106,6 +107,7 @@ from .webhooks import WebhookDispatcher
 from .websocket_manager import ConnectionManager, _finish_connection_cleanup
 
 logger = logging.getLogger(__name__)
+WEB_ASSETS = pathlib.Path(__file__).with_name("web")
 _WS_COMMAND: TypeAdapter[WebSocketMessage | WebSocketPing | WebSocketSync | WebSocketTyping] = TypeAdapter(
     WebSocketMessage | WebSocketPing | WebSocketSync | WebSocketTyping
 )
@@ -678,6 +680,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             "docs": "/docs",
             "health": "/healthz",
         }
+
+    @application.get("/embed/samsarix-chat.js", include_in_schema=False)
+    async def chat_element() -> FileResponse:
+        # Public on purpose: it is the page's code, and every room it opens still needs authorization.
+        return FileResponse(
+            WEB_ASSETS / "samsarix-chat.js",
+            media_type="text/javascript",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
 
     @application.get("/healthz", tags=["operations"])
     async def health() -> dict[str, str]:

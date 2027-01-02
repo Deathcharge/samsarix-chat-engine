@@ -12,7 +12,8 @@ recursive-include deploy *.md *.yaml
 recursive-include examples *.py *.html
 recursive-include scripts *.py
 recursive-include secrets *.md
-recursive-include tests *.py
+recursive-include samsarix_chat_engine/web *
+recursive-include tests *.py *.html
 recursive-include clients/typescript *.json *.md *.ts *.mjs LICENSE
 prune clients/typescript/dist
 prune clients/typescript/node_modules

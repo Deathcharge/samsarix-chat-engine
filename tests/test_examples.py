@@ -4,11 +4,15 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import os
 import re
 import subprocess
 import sys
+import threading
 from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import httpx2 as httpx
@@ -51,6 +55,11 @@ class Service:
         async with httpx.AsyncClient(trust_env=False) as client:
             await _wait_ready(client, url, process)
         return url
+
+    def run_beside(self, script: str, **environment: str) -> None:
+        """Start an example that is a client and keeps running."""
+
+        self.processes.append(LoggedServer([sys.executable, str(EXAMPLES / script)], env=_environment(**environment)))
 
     async def serve(self, **environment: str) -> str:
         database = str(self.tmp_path / "chat.db")
@@ -112,3 +121,82 @@ async def test_browser_demo_serves_its_page_beside_the_api(
         reacted = await client.put(f"{messages}/{message['id']}/reactions/{reaction[1]}", json={"reactor": "ben"})
         assert reacted.json()["message"]["reactions"] == [{"key": reaction[1], "count": 1}]
     assert (tmp_path / "data" / "browser-demo.db").is_file()
+
+
+async def _conversation(url: str, room: str, *lines: str, until: str) -> list[dict[str, str]]:
+    """Write into a room as Ana once its bot is there, and wait for an answer."""
+
+    messages = f"{url}/v1/rooms/{room}/messages"
+    async with httpx.AsyncClient(trust_env=False) as client:
+        for _ in range(200):
+            if (await client.get(f"{url}/v1/stats")).json()["active_connections"]:
+                break
+            await asyncio.sleep(0.05)
+        for line in lines:
+            assert (await client.post(messages, json={"sender": "Ana", "content": line})).status_code == 201
+        for _ in range(200):
+            items: list[dict[str, str]] = (await client.get(messages)).json()["items"]
+            if any(until in item["content"] for item in items if item["sender"] != "Ana"):
+                return items
+            await asyncio.sleep(0.05)
+    raise AssertionError(f"no answer with {until!r} in {items}")
+
+
+async def _create_general(url: str) -> None:
+    async with httpx.AsyncClient(trust_env=False) as client:
+        created = await client.post(f"{url}/v1/rooms", json={"id": "general", "name": "General"})
+        assert created.status_code == 201
+
+
+async def test_bot_example(service: Service) -> None:
+    url = await service.serve()
+    await _create_general(url)
+    service.run_beside("05_bot.py", SAMSARIX_CHAT_URL=url)
+    items = await _conversation(url, "general", "/roll 20", "hello", until="Hello Ana!")
+    assert any(re.fullmatch(r"Ana rolled \d+ out of 20", item["content"]) for item in items)
+
+
+async def test_local_ai_example_sends_the_conversation_to_the_model(service: Service) -> None:
+    asked: list[dict[str, object]] = []
+
+    class FakeOllama(BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # noqa: N802 - stdlib handler contract
+            asked.append({"path": self.path, **json.loads(self.rfile.read(int(self.headers["Content-Length"])))})
+            body = json.dumps({"message": {"role": "assistant", "content": "Because of scattering."}}).encode()
+            self.send_response(200)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def log_message(self, format: str, *args: object) -> None:
+            pass
+
+    ollama = ThreadingHTTPServer(("127.0.0.1", 0), FakeOllama)
+    threading.Thread(target=ollama.serve_forever, daemon=True).start()
+    try:
+        url = await service.serve()
+        await _create_general(url)
+        address = f"http://127.0.0.1:{ollama.server_address[1]}"
+        service.run_beside("06_local_ai_bot.py", SAMSARIX_CHAT_URL=url, OLLAMA_URL=address)
+        await _conversation(url, "general", "Nice weather", "@ai why is the sky blue?", until="scattering")
+    finally:
+        ollama.shutdown()
+        ollama.server_close()
+    assert len(asked) == 1 and asked[0]["path"] == "/api/chat" and asked[0]["stream"] is False
+    messages = asked[0]["messages"]
+    assert isinstance(messages, list)
+    assert [line["content"] for line in messages[1:]] == ["Ana: Nice weather", "Ana: @ai why is the sky blue?"]
+
+
+async def test_demo_command_serves_a_page_a_room_and_a_bot(service: Service) -> None:
+    url = await service.start("-m", "samsarix_chat_engine", "demo", "--no-browser")
+    items = await _conversation(url, "demo", "/pick tacos", "/roll 1", until="out of 2")
+    assert "I'm a bot" in items[0]["content"]
+    assert any(item["content"] == "tacos!" for item in items)
+    async with httpx.AsyncClient(base_url=url, trust_env=False) as client:
+        page = await client.get("/demo")
+        script = re.search(r'<script src="([^"]+)"', page.text)
+        assert script is not None
+        element = await client.get(script[1])
+        assert element.headers["content-type"].startswith("text/javascript")
+        assert 'customElements.define("samsarix-chat"' in element.text
