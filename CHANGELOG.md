@@ -4,6 +4,16 @@ This project follows semantic versioning while it is in alpha: minor versions ma
 
 ## Unreleased
 
+### First run
+
+- Add `examples/04_browser_demo.py`, a loopback-only chat page for two browser tabs that shows live messages, typing, presence, reactions and recovery after a restart.
+- Fix `examples/01_rest_chat.py`, which demanded an operator API key and so crashed against the credential-free service that the quick start runs.
+- Shorten the README to a first-run path. Its settings table and guarantees moved unchanged to `docs/CONFIGURATION.md` and `docs/ARCHITECTURE.md`.
+
+### Fixed
+
+- A PostgreSQL replica that stalled between reading a relay batch and dispatching it (a paused process or suspended VM) delivered the old batch after waking and only then fenced its sockets. The relay now repeats the lag check first, and the load harness accepts only the single frame that the stall interrupted mid-send.
+
 ### Maintenance
 
 - Add low-noise monthly Dependabot version-update coverage for Python, the TypeScript client, the container base image, and commit-pinned GitHub Actions. Minor and patch updates are grouped per ecosystem; major updates remain independently reviewable, and security updates retain GitHub's separate alert-driven path.

@@ -25,9 +25,11 @@ def request(
 ) -> tuple[int, object]:
     headers = {"Content-Type": "application/json"}
     if operator:
-        if not API_KEY:
+        # A default loopback service has no credentials and accepts local administration.
+        if API_KEY:
+            headers["X-API-Key"] = API_KEY
+        elif ACCESS_TOKEN:
             raise RuntimeError("SAMSARIX_CHAT_API_KEY is required for operator room administration")
-        headers["X-API-Key"] = API_KEY
     elif ACCESS_TOKEN:
         headers["Authorization"] = f"Bearer {ACCESS_TOKEN}"
     elif API_KEY:

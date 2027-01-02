@@ -3,6 +3,7 @@
 """Local lag fencing and retry-state contracts, without PostgreSQL."""
 
 import asyncio
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 from uuid import uuid4
@@ -19,6 +20,7 @@ from samsarix_chat_engine.postgres import (  # noqa: E402
     InstanceLeaseError,
     InstanceRegistration,
     PostgresUnavailableError,
+    RealtimeEvent,
 )
 from samsarix_chat_engine.postgres_realtime import PostgresRealtimeRelay  # noqa: E402
 
@@ -198,3 +200,71 @@ def test_direct_lag_settings_are_validated_before_runtime_initialization(key, va
             postgres_instance_id="bounds",
             **{key: value},
         )
+
+
+def _events(*sequences):
+    created_at = datetime.now(timezone.utc)
+    return [
+        RealtimeEvent(sequence, "room", "room.frozen", {"type": "room.frozen"}, created_at) for sequence in sequences
+    ]
+
+
+@pytest.fixture
+async def clock(monkeypatch):
+    """Let a test stall the process between two awaits without really sleeping."""
+
+    loop = asyncio.get_running_loop()
+    real, offset = loop.time, [0.0]
+    monkeypatch.setattr(loop, "time", lambda: real() + offset[0])
+    return offset
+
+
+@pytest.mark.asyncio
+async def test_batch_read_before_a_stall_is_checked_for_lag_again_instead_of_delivered(clock):
+    relay, foundation, target = _relay()
+    await relay.initialize()
+    reads = 0
+
+    async def read(*_args, **_kwargs):
+        nonlocal reads
+        reads += 1
+        if reads == 2:
+            raise EventLogLagError("age")
+        clock[0] += 5
+        return _events(1, 2)
+
+    foundation.read_events.side_effect = read
+    with pytest.raises(EventLogLagError):
+        await relay.process_once()
+    target.broadcast.assert_not_awaited()
+    foundation.acknowledge_events.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_stall_during_dispatch_acknowledges_only_what_was_delivered(clock):
+    relay, foundation, target = _relay()
+    await relay.initialize()
+    foundation.read_events.return_value = _events(1, 2, 3)
+
+    async def broadcast(*_args, event_sequence, **_kwargs):
+        if event_sequence == 2:
+            clock[0] += 5
+
+    target.broadcast.side_effect = broadcast
+    assert await relay.process_once() == 2
+    assert foundation.acknowledge_events.await_args.kwargs["through_sequence"] == 2
+
+
+@pytest.mark.asyncio
+async def test_consistently_slow_database_still_makes_progress(clock):
+    relay, foundation, target = _relay()
+    await relay.initialize()
+
+    async def read(*_args, **_kwargs):
+        clock[0] += 2
+        return _events(1, 2)
+
+    foundation.read_events.side_effect = read
+    assert await relay.process_once() == 2
+    assert foundation.read_events.await_count == 2
+    assert target.broadcast.await_count == 2

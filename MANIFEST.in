@@ -9,7 +9,7 @@ include SECURITY.md
 include compose.yaml
 recursive-include docs *.md
 recursive-include deploy *.md *.yaml
-recursive-include examples *.py
+recursive-include examples *.py *.html
 recursive-include scripts *.py
 recursive-include secrets *.md
 recursive-include tests *.py

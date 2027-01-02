@@ -84,6 +84,7 @@ class World:
         self.phase = "setup"
         self.stopping = False
         self.resumed = False
+        self.paused_at = math.inf
         self.control_active = False
         self.processes: list[LoggedServer] = []
         self.ports: list[int] = []
@@ -288,6 +289,7 @@ class World:
             member.allow_reconnect = reconnect_storm or member.replica == 0 or member.room == "load-0"
         self.control_active = True
         async with _paused(self.processes[0], observer):
+            self.paused_at = time.monotonic()
             self.change_phase("paused")
             initial = await _snapshot(observer, _NAMES[0])
             require(initial.live, "pause_did_not_preserve_live_initial_lease")
@@ -584,11 +586,24 @@ class Member:
         else:
             self.frames["history_items"] += 1
 
+    def was_in_flight(self, event: dict[str, Any]) -> bool:
+        """Accept only the one pre-pause event whose send the kernel stop interrupted.
+
+        No process can recall a frame it was already sending. Everything written
+        during the pause, every lifecycle frame and any second frame is obsolete.
+        """
+        if not event["type"].startswith("message.") or self.frames["in_flight_after_resume"]:
+            return False
+        self.frames["in_flight_after_resume"] += 1
+        slot = self.world.check_message(event["message"], self.room, live=True)
+        return self.world.sent[slot] < self.world.paused_at
+
     async def consume(self, socket: Any) -> None:
         async for raw in socket:
             event = json.loads(raw)
             kind = event["type"]
-            require(not (self.expect_fence and self.world.resumed and kind != "error"), "obsolete_frame_after_resume")
+            if self.expect_fence and self.world.resumed and kind != "error":
+                require(self.was_in_flight(event), "obsolete_frame_after_resume")
             if kind.startswith("message."):
                 self.apply_event(event)
             elif kind == "error":

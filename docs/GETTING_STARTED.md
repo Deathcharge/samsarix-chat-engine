@@ -56,7 +56,7 @@ socket.onopen = () => socket.send(JSON.stringify({
 }));
 ```
 
-The server sends `ready`, `history`, and then `message.created`. You can instead run `python examples/02_websocket_chat.py`.
+The server sends `ready`, `history`, and then `message.created`. You can instead run `python examples/02_websocket_chat.py`, or stop the service and run `python examples/04_browser_demo.py` for a small chat page to open in two tabs.
 
 ## 5. Verify restart recovery
 

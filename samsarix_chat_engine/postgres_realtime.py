@@ -28,6 +28,11 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
+# The lag limits are checked when a batch is read. A process that stalls between
+# that read and its dispatch (a suspended VM, a throttled container) would
+# otherwise deliver the old batch first and only then notice it must fence.
+_MAX_BATCH_AGE_SECONDS = 1.0
+
 _BROADCAST_EVENT_TYPES = frozenset(
     {
         "message.created",
@@ -179,18 +184,22 @@ class PostgresRealtimeRelay:
             raise RuntimeError("realtime relay is not initialized")
         if self._generation is None:
             raise RuntimeError("realtime relay generation is not initialized")
-        events = await self.foundation.read_events(
-            self.instance_id,
-            limit=self.batch_size,
-            generation=self._generation,
-            max_pending_events=self.max_pending_events,
-            max_event_age_seconds=self.max_event_age_seconds,
-        )
+        clock = asyncio.get_running_loop().time
+        read_started = clock()
+        events = await self._read_batch(self._generation)
+        if events and clock() - read_started > _MAX_BATCH_AGE_SECONDS:
+            # Repeat the lag check once. Not looping keeps a merely slow database progressing.
+            events = await self._read_batch(self._generation)
+        read_finished = clock()
         dispatched_sequence: int | None = None
+        dispatched = 0
         try:
             for event in events:
+                if dispatched and clock() - read_finished > _MAX_BATCH_AGE_SECONDS:
+                    break  # The rest stays unacknowledged and is read again with a fresh lag check.
                 await self._dispatch(event)
                 dispatched_sequence = event.sequence
+                dispatched += 1
         finally:
             if dispatched_sequence is not None:
                 self._cursor = await self.foundation.acknowledge_events(
@@ -198,7 +207,16 @@ class PostgresRealtimeRelay:
                     through_sequence=dispatched_sequence,
                     generation=self._generation,
                 )
-        return len(events)
+        return dispatched
+
+    async def _read_batch(self, generation: UUID) -> list[RealtimeEvent]:
+        return await self.foundation.read_events(
+            self.instance_id,
+            limit=self.batch_size,
+            generation=generation,
+            max_pending_events=self.max_pending_events,
+            max_event_age_seconds=self.max_event_age_seconds,
+        )
 
     async def heartbeat(self) -> None:
         """Renew this process lease before it can expire."""

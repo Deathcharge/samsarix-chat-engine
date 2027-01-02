@@ -254,6 +254,28 @@ async def test_fenced_socket_cannot_hide_obsolete_lifecycle_frames() -> None:
         await member.consume(frames())
 
 
+async def test_fenced_socket_may_finish_only_the_one_frame_the_pause_interrupted() -> None:
+    def member_with(*sent: float) -> Member:
+        world = World(Profile(scenario="age"))
+        world.sent = {(4 * slot, 0): at for slot, at in enumerate(sent)}
+        world.paused_at, world.resumed = 10.0, True
+        member = Member(world, 0, "load-0", "reader")
+        member.expect_fence = True
+        return member
+
+    async def frames(count: int):
+        for slot in range(count):
+            yield json.dumps({"type": "message.created", "message": message(index=4 * slot)})
+
+    interrupted = member_with(9.0)
+    await interrupted.consume(frames(1))
+    assert interrupted.frames["in_flight_after_resume"] == 1
+    with pytest.raises(CheckFailed, match="obsolete_frame_after_resume"):
+        await member_with(8.0, 9.0).consume(frames(2))
+    with pytest.raises(CheckFailed, match="obsolete_frame_after_resume"):
+        await member_with(11.0).consume(frames(1))
+
+
 def test_final_state_alone_does_not_hide_missing_intermediate_events() -> None:
     world = World(Profile())
     world.acknowledged = {(0, 0), (0, 1), (0, 2)}

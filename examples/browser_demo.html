@@ -1,0 +1,182 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Samsarix LLC. SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Samsarix Chat Engine demo</title>
+<style>
+  :root { color-scheme: light dark; --line: #8884; --soft: #8882; --accent: #3767d6; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 16px/1.45 system-ui, sans-serif; display: flex; justify-content: center; }
+  main { width: min(720px, 100%); height: 100dvh; display: flex; flex-direction: column; padding: 16px; gap: 12px; }
+  header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+  h1 { font-size: 1.15rem; margin: 0; }
+  #status { font-size: .85rem; opacity: .75; }
+  #log { flex: 1; overflow-y: auto; list-style: none; margin: 0; padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+  #log li { margin: 0 0 10px; max-width: 85%; }
+  #log li.mine { margin-left: auto; text-align: right; }
+  #log .bubble { display: inline-block; padding: 7px 12px; border-radius: 12px; background: var(--soft); text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; }
+  #log .mine .bubble { background: var(--accent); color: #fff; }
+  #log .meta { font-size: .78rem; opacity: .7; }
+  #log .note { max-width: 100%; text-align: center; font-size: .82rem; opacity: .65; }
+  #log button { font-size: .78rem; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); background: none; color: inherit; cursor: pointer; }
+  #typing { min-height: 1.3em; font-size: .85rem; opacity: .7; }
+  form { display: flex; gap: 8px; }
+  input { font: inherit; padding: 9px 12px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: inherit; min-width: 0; }
+  #text { flex: 1; }
+  #name { width: 9em; padding: 3px 8px; }
+  form button { font: inherit; padding: 9px 18px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; cursor: pointer; }
+  form button:disabled { opacity: .5; cursor: default; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>Samsarix Chat Engine</h1>
+    <label>You are <input id="name" maxlength="64" autocomplete="off"></label>
+    <span id="status" role="status">Connecting…</span>
+  </header>
+  <ol id="log" aria-live="polite"></ol>
+  <div id="typing" role="status"></div>
+  <form id="composer">
+    <input id="text" aria-label="Message" placeholder="Say something, then look at your other tab" autocomplete="off" maxlength="4000">
+    <button id="send" disabled>Send</button>
+  </form>
+</main>
+<script>
+const ROOM = "demo";
+const REACTION = "thumbsup";  // reaction keys are short names; the page picks the emoji
+const THUMB = "👍";
+const $ = (id) => document.getElementById(id);
+const typists = new Map();   // username -> expiry timer
+let socket, retryTimer, retry = 500, typingActive = false, typingTimer;
+
+const guest = () => "guest-" + Math.random().toString(36).slice(2, 5);
+$("name").value = sessionStorage.getItem("name") || guest();
+
+const roomUrl = (path = "") => `/v1/rooms/${ROOM}${path}`;
+const json = (method, body) => ({ method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const me = () => $("name").value;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;  // textContent: message bodies are untrusted
+  return node;
+}
+
+function append(node) {
+  const log = $("log");
+  const pinned = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
+  log.append(node);
+  if (pinned) log.scrollTop = log.scrollHeight;
+}
+
+function renderMessage(message) {
+  const item = element("li", message.sender === me() ? "mine" : "");
+  item.id = "m-" + message.id;
+  const time = new Date(message.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  item.append(element("div", "meta", `${message.sender} · ${time}`));
+  item.append(element("div", "bubble", message.deleted_at ? "(deleted)" : message.content), " ");
+  if (!message.deleted_at) {
+    const count = message.reactions.find((reaction) => reaction.key === REACTION)?.count || 0;
+    const button = element("button", "", count ? `${THUMB} ${count}` : THUMB);
+    button.type = "button";
+    button.setAttribute("aria-label", "React with thumbs up");
+    button.onclick = () => react(message.id);
+    item.append(button);
+  }
+  const existing = $(item.id);
+  if (existing) existing.replaceWith(item); else append(item);
+}
+
+async function react(messageId) {
+  const url = roomUrl(`/messages/${messageId}/reactions/${REACTION}`);
+  const response = await fetch(url, json("PUT", { reactor: me() }));
+  if (!response.ok) return note((await response.json()).error.message);
+  // A second click by the same person takes the reaction back.
+  if (!(await response.json()).changed) await fetch(url, json("DELETE", { reactor: me() }));
+}
+
+const note = (text) => append(element("li", "note", text));
+
+function setTypist(name, seconds) {
+  clearTimeout(typists.get(name));
+  typists.delete(name);
+  if (seconds) typists.set(name, setTimeout(() => setTypist(name, 0), seconds * 1000));
+  const names = [...typists.keys()];
+  $("typing").textContent = names.length ? `${names.join(", ")} ${names.length > 1 ? "are" : "is"} typing…` : "";
+}
+
+const people = (count) => { $("status").textContent = `Connected, ${count} here`; };
+
+const handlers = {
+  ready: (event) => { people(event.active_connections); $("send").disabled = false; retry = 500; },
+  history: (event) => { $("log").replaceChildren(); event.items.forEach(renderMessage); },
+  "message.created": (event) => { setTypist(event.message.sender, 0); renderMessage(event.message); },
+  "message.updated": (event) => renderMessage(event.message),
+  "message.deleted": (event) => renderMessage(event.message),
+  "message.reaction.updated": (event) => renderMessage(event.message),
+  "presence.joined": (event) => { people(event.active_connections); note(`${event.username} joined`); },
+  "presence.left": (event) => { people(event.active_connections); setTypist(event.username, 0); note(`${event.username} left`); },
+  "typing.started": (event) => setTypist(event.username, event.expires_in),
+  "typing.stopped": (event) => setTypist(event.username, 0),
+  error: (event) => note(event.message),
+};
+
+function connect() {
+  clearTimeout(retryTimer);
+  const current = new WebSocket(`ws://${location.host}${roomUrl("/ws")}?username=${encodeURIComponent(me())}`);
+  socket = current;
+  current.onmessage = ({ data }) => {
+    if (socket !== current) return;  // replaced by a rename
+    const event = JSON.parse(data);
+    handlers[event.type]?.(event);
+  };
+  current.onclose = () => {
+    if (socket !== current) return;
+    $("send").disabled = true;
+    typingActive = false;
+    $("status").textContent = "Disconnected, retrying…";
+    retryTimer = setTimeout(connect, retry);
+    retry = Math.min(retry * 2, 8000);
+  };
+}
+
+function setTyping(active) {
+  if (active !== typingActive && socket.readyState === WebSocket.OPEN) {
+    socket.send(JSON.stringify({ type: "typing", active }));
+    typingActive = active;
+  }
+  clearTimeout(typingTimer);
+  if (active) typingTimer = setTimeout(() => setTyping(false), 3000);
+}
+
+$("text").oninput = () => setTyping($("text").value !== "");
+$("composer").onsubmit = (event) => {
+  event.preventDefault();
+  const content = $("text").value.trim();
+  if (!content || socket.readyState !== WebSocket.OPEN) return;
+  // Sending a message ends the typing signal on the server.
+  socket.send(JSON.stringify({ type: "message", content, client_message_id: crypto.randomUUID() }));
+  clearTimeout(typingTimer);
+  typingActive = false;
+  $("text").value = "";
+};
+$("name").onchange = () => {
+  $("name").value = $("name").value.trim() || guest();
+  sessionStorage.setItem("name", me());
+  const previous = socket;
+  connect();
+  previous.close();
+};
+
+(async () => {
+  const response = await fetch("/v1/rooms", json("POST", { id: ROOM, name: "Demo" }));
+  if (!response.ok && response.status !== 409) return note("Could not create the demo room");
+  connect();
+})();
+</script>
+</body>
+</html>
