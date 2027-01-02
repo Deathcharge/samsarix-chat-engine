@@ -108,6 +108,7 @@ from .websocket_manager import ConnectionManager, _finish_connection_cleanup
 
 logger = logging.getLogger(__name__)
 WEB_ASSETS = pathlib.Path(__file__).with_name("web")
+LOCAL_ORIGIN_PATTERN = r"https?://(localhost|127\.0\.0\.1|\[::1\])(:\d{1,5})?"
 _WS_COMMAND: TypeAdapter[WebSocketMessage | WebSocketPing | WebSocketSync | WebSocketTyping] = TypeAdapter(
     WebSocketMessage | WebSocketPing | WebSocketSync | WebSocketTyping
 )
@@ -604,20 +605,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         max_body_bytes=max(24_576, resolved.max_message_chars * 12 + 20_480),
     )
 
-    if resolved.allowed_origins:
-        application.add_middleware(
-            CORSMiddleware,
-            allow_origins=list(resolved.allowed_origins),
-            allow_credentials=False,
-            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-            allow_headers=[
-                "Authorization",
-                "Content-Type",
-                "Idempotency-Key",
-                "X-API-Key",
-                "X-Confirm-Room-Delete",
-            ],
-        )
+    application.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(resolved.allowed_origins),
+        # The same default as WebSockets: pages on this machine, whatever port serves them.
+        allow_origin_regex=None if resolved.allowed_origins else LOCAL_ORIGIN_PATTERN,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
+        allow_headers=[
+            "Authorization",
+            "Content-Type",
+            "Idempotency-Key",
+            "X-API-Key",
+            "X-Confirm-Room-Delete",
+        ],
+    )
 
     @application.middleware("http")
     async def response_headers(request: Request, call_next: Any) -> Response:

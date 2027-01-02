@@ -118,6 +118,7 @@
       flex: 1; min-width: 0; resize: none; font: inherit; color: inherit; background: transparent; max-height: 130px;
       border: 1px solid var(--_line); border-radius: 12px; padding: 8px 12px;
     }
+    textarea::placeholder { color: var(--_muted); opacity: 1; }
     .send { border: 0; border-radius: 12px; padding: 9px 16px; background: var(--_accent); color: var(--_accent-text); }
     .send:disabled { opacity: .5; cursor: default; }
     .launch {

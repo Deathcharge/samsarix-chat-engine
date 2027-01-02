@@ -4,6 +4,14 @@ This project follows semantic versioning while it is in alpha: minor versions ma
 
 ## Unreleased
 
+### Chat on a page, bots, and a demo
+
+- Serve `<samsarix-chat>` at `/embed/samsarix-chat.js`: a dependency-free element that puts a room on any web page. See `docs/CHAT_ELEMENT.md`. The file is public; the rooms behind it keep their authorization.
+- Add `samsarix_chat_engine.bots.Bot` for programs that take part in a room, with commands, typing signals, reconnects and catch-up after a short disconnect. See `docs/BOTS.md`, `examples/05_bot.py` and `examples/06_local_ai_bot.py`. `websockets`, already installed through `uvicorn[standard]`, is now a declared dependency.
+- Add `samsarix-chat demo`, a loopback-only page where two people and a bot share a room.
+- Without `SAMSARIX_CHAT_ALLOWED_ORIGINS`, HTTP now accepts pages on `localhost` and loopback addresses, as WebSockets already did. Before, such a page could chat but not react or edit.
+- Run the element in Chromium on every change (`.github/workflows/browser.yml`).
+
 ### First run
 
 - Add `examples/04_browser_demo.py`, a loopback-only chat page for two browser tabs that shows live messages, typing, presence, reactions and recovery after a restart.

@@ -58,6 +58,8 @@ socket.onopen = () => socket.send(JSON.stringify({
 
 The server sends `ready`, `history`, and then `message.created`. You can instead run `python examples/02_websocket_chat.py`, or stop the service and run `python examples/04_browser_demo.py` for a small chat page to open in two tabs.
 
+For a finished chat box on your own page, use [the chat element](CHAT_ELEMENT.md). For a program that answers in a room, see [Bots](BOTS.md).
+
 ## 5. Verify restart recovery
 
 Stop the service with Ctrl+C, run `samsarix-chat serve` again, and request:

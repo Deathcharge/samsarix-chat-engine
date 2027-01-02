@@ -1,5 +1,7 @@
 """HTTP integration tests against the real application and SQLite store."""
 
+import pytest
+from fastapi import WebSocketDisconnect
 from fastapi.testclient import TestClient
 
 from samsarix_chat_engine import Settings, create_app
@@ -207,6 +209,34 @@ def test_rate_limit_and_cors_are_enforced(tmp_path) -> None:
     assert first.status_code == 201
     assert limited.status_code == 429
     assert limited.headers["retry-after"] == "60"
+
+
+@pytest.mark.parametrize(
+    ("origins", "origin", "allowed"),
+    [
+        ((), "http://localhost:3000", True),
+        ((), "http://[::1]:3000", True),
+        ((), "https://localhost.evil.example", False),
+        ((), "https://chat.example", False),
+        ((), "null", False),
+        (("https://chat.example",), "http://localhost:3000", False),
+    ],
+)
+def test_http_and_websocket_agree_on_default_origins(
+    tmp_path, origins: tuple[str, ...], origin: str, allowed: bool
+) -> None:
+    settings = Settings(database_path=tmp_path / "origins.db", allowed_origins=origins)
+    with TestClient(create_app(settings)) as client:
+        client.post("/v1/rooms", json={"id": "general", "name": "General"})
+        response = client.get("/v1/rooms", headers={"Origin": origin})
+        assert ("access-control-allow-origin" in response.headers) is allowed
+        address = "/v1/rooms/general/ws?username=Browser"
+        if allowed:
+            with client.websocket_connect(address, headers={"Origin": origin}) as websocket:
+                assert websocket.receive_json()["type"] == "ready"
+        else:
+            with pytest.raises(WebSocketDisconnect), client.websocket_connect(address, headers={"Origin": origin}):
+                pass
 
 
 def test_store_does_not_leave_sqlite_handles_open(client: TestClient, settings: Settings, room: dict[str, str]) -> None:

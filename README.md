@@ -4,13 +4,24 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-3776AB.svg)](pyproject.toml)
 [![License: MPL-2.0](https://img.shields.io/badge/License-MPL--2.0-brightgreen.svg)](LICENSE)
 
-Chat rooms for your own application: live messages over WebSockets, history that survives a restart, and one Python process with a SQLite file behind it. No Redis, no hosted account, no LLM provider.
+Add a live chat room to your website with two lines of HTML. Everything runs on your own computer or server: one Python process, one SQLite file, and no Redis, no hosted account and no monthly bill.
 
-Run it as a standalone service or mount it inside a FastAPI app. Your application keeps its own users and decides who may enter which room; the engine checks that decision, stores the messages, and delivers them.
+![Two people and a bot talking in one room, each on their own screen](docs/images/demo.gif)
 
-## Try it in two minutes
+- **A chat box for any page:** [`<samsarix-chat>`](docs/CHAT_ELEMENT.md) has replies, reactions, editing, typing signals, dark mode and a corner button, with no build step.
+- **Bots in a few lines of Python:** they join a room like a person. [One example](examples/06_local_ai_bot.py) connects a language model on your own computer. See [Bots](docs/BOTS.md).
+- **Your users stay yours:** your application decides who may enter which room, and the engine enforces it with short-lived tokens.
+- **Everything a chat needs behind it:** history that survives restarts, threads, search, pins, unread counts, moderation, exports and signed webhooks, over plain HTTP and WebSockets.
 
-You need Python 3.10 or newer and Git.
+## Try it
+
+With [uv](https://docs.astral.sh/uv/), one command opens a room with two people and a bot in your browser:
+
+```bash
+uvx --from git+https://github.com/Deathcharge/samsarix-chat-engine samsarix-chat demo
+```
+
+Or with plain Python 3.10 or newer, which is also how you install it to keep:
 
 ```bash
 git clone https://github.com/Deathcharge/samsarix-chat-engine.git
@@ -18,14 +29,32 @@ cd samsarix-chat-engine
 python -m venv .venv
 source .venv/bin/activate        # PowerShell: .venv\Scripts\Activate.ps1
 python -m pip install .
-python examples/04_browser_demo.py
+samsarix-chat demo
 ```
 
-Open <http://127.0.0.1:8000/demo> in two browser tabs and talk to yourself. You will see live messages, typing signals, who is here, and reactions. Stop the script and start it again: both tabs reconnect and the history is still there. The page is [one HTML file](examples/browser_demo.html) with no build step, so it also works as a reference for your own client.
+The demo only listens on your own machine and forgets the conversation when you stop it. Add `--database chat.db` to keep it.
+
+## Put it on your page
+
+Leave the demo running, save this as `index.html`, and serve the folder with `python -m http.server 3000`:
+
+```html
+<!doctype html>
+<script src="http://127.0.0.1:8000/embed/samsarix-chat.js"></script>
+<samsarix-chat room="demo" username="Cleo"></samsarix-chat>
+```
+
+<http://localhost:3000> is now a third person in the room.
+
+Add the word `launcher` to the tag to get a round button in the corner instead:
+
+<img src="docs/images/launcher.png" alt="The chat opened from a button in the corner of a small web page" width="320">
+
+For real users, replace `username` with `token-url`, an address in your application that says who is signed in. [The chat element](docs/CHAT_ELEMENT.md) shows that endpoint, the colors, and what to allow when the page lives on another address.
 
 ## Use the service
 
-Stop the demo, then start the real thing. It binds to `127.0.0.1:8000` and creates `data/samsarix-chat.db`:
+Stop the demo, then start the real thing and create a room. It binds to `127.0.0.1:8000` and creates `data/samsarix-chat.db`:
 
 ```bash
 samsarix-chat serve
@@ -92,7 +121,7 @@ app = create_app(Settings(database_path=Path("data/chat.db")))
 - **Integration:** signed, retrying [webhooks](docs/WEBHOOKS.md), message metadata, [file references](docs/ATTACHMENTS.md) and [mentions](docs/MENTIONS.md) that your application resolves.
 - **Operation:** [backup and restore](docs/OPERATIONS.md), age-based retention, health checks, rate and size limits, and a hardened container.
 
-It deliberately does not include user registration, password storage, file hosting, end-to-end encryption, federation, or AI agents.
+It deliberately does not include user registration, password storage, file hosting, end-to-end encryption, federation, or a built-in AI model.
 
 ## Where it stands
 
@@ -124,6 +153,8 @@ The profile publishes only to host loopback, runs as UID/GID 10001, mounts `/dat
 
 | If you want to | Read |
 | --- | --- |
+| Put a chat on a web page | [The chat element](docs/CHAT_ELEMENT.md) |
+| Write a bot, or connect a model | [Bots](docs/BOTS.md) |
 | Follow a longer walkthrough | [Getting started](docs/GETTING_STARTED.md) |
 | Look up an endpoint, event or error | [API reference](docs/API_REFERENCE.md) |
 | Issue tokens and set permissions | [Identity and room authorization](docs/AUTHORIZATION.md) |
@@ -149,7 +180,7 @@ python -m twine check dist/*
 python scripts/smoke_installed_wheel.py  # run with an installed wheel's Python
 ```
 
-CI runs the tests on CPython 3.10–3.14 on Linux and CPython 3.12 on Windows, verifies the TypeScript package, and builds/smokes the hardened Linux container. See [Contributing](CONTRIBUTING.md) and the living [productization record](docs/PRODUCTIZATION.md).
+CI runs the tests on CPython 3.10–3.14 on Linux and CPython 3.12 on Windows, verifies the TypeScript package, uses the chat element in a real Chromium, and builds/smokes the hardened Linux container. See [Contributing](CONTRIBUTING.md) and the living [productization record](docs/PRODUCTIZATION.md).
 
 Tagged releases use a tag-only, least-privilege workflow that builds the wheel and source archive once, verifies a fresh wheel install, publishes SHA-256 checksums, and creates GitHub/Sigstore provenance attestations before attaching the same files to a versioned GitHub prerelease. It does not publish to PyPI or npm. Maintainers and consumers can follow the [release integrity and verification guide](docs/RELEASING.md).
 

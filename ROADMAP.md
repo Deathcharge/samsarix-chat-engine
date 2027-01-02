@@ -221,10 +221,21 @@ This milestone gives support, classroom and incident UIs a deterministic newest-
 
 This milestone supports small private support, classroom and incident rooms where participant acknowledgement is useful. The host supplies the subjects from its own membership model and decides whether receipts are appropriate or consented to. Samsarix does not enumerate members, create per-message receipt rows, provide delivery receipts, or prove that a person saw content.
 
+## v0.23: a first conversation in minutes
+
+- [x] serve `<samsarix-chat>`, one dependency-free file that puts a room on any page, with token refresh, reconnect, duplicate-free resend, replies, reactions, edit/delete, older pages and a corner launcher;
+- [x] add `samsarix_chat_engine.bots`, a reconnecting client for programs that take part in a room, and examples with commands and a local model;
+- [x] add `samsarix-chat demo`, a loopback-only room with two people and a bot;
+- [x] exercise the element in a real browser on every change, including another origin, a strict Content-Security-Policy, an expired token, a lost message and a server restart;
+- [ ] publish to PyPI and npm so that a clone is no longer the first step (owner action);
+- [ ] check the element with a screen reader and on physical phones.
+
+The element is an optional client, not a hosted product. Room lists, member profiles, file uploads and notifications remain the host application's.
+
 ## Deliberate non-goals
 
-- no built-in password database, social graph, billing, or end-user frontend;
-- no AI agents, content generation, or metered model dependency;
+- no built-in password database, social graph, billing, or complete end-user application (the chat element is one embeddable room);
+- no model, content generation, or metered dependency inside the engine; bots connect from outside like any other member;
 - no end-to-end encryption claim without a separately reviewed key-management protocol;
 - no federation or Slack-compatible protocol emulation;
 - no production hosting, package publication, domain, pricing, or support-SLA commitment without owner approval.

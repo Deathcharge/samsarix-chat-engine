@@ -23,6 +23,10 @@ Returns `200 {"status":"ok"}` when the process can serve requests.
 
 Returns `200 {"status":"ready"}` when the configured storage backend answers a query, or `503 {"status":"not_ready"}`. SQLite is the supported v0.12 backend; the guarded v0.13 PostgreSQL preview applies the same public response contract.
 
+### `GET /embed/samsarix-chat.js`
+
+Returns [the chat element](CHAT_ELEMENT.md) as JavaScript. It needs no credentials and contains no room data.
+
 ### `POST /v1/rooms`
 
 Creates a room and returns 201 with a `Location` header. An omitted `id` becomes a 32-character generated ID.

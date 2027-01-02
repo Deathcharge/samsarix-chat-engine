@@ -58,7 +58,9 @@ def start() -> Iterator[Start]:
         port = port or _unused_port()
         clean = {key: value for key, value in os.environ.items() if not key.startswith("SAMSARIX_CHAT_")}
         process = LoggedServer(
-            [sys.executable, *command, "--port", str(port)], env={**clean, "PYTHONPATH": str(ROOT), **environment}
+            # http.server is the only command here that takes its port without an option name
+            [sys.executable, *command, *(["--port"] if "http.server" not in command else []), str(port)],
+            env={**clean, "PYTHONPATH": str(ROOT), **environment},
         )
         processes.append(process)
         url = f"http://127.0.0.1:{port}"
@@ -216,6 +218,19 @@ def test_signed_people_on_another_site(start: Start, open_page: Callable[..., Pa
         assert operator.patch("/v1/rooms/support", json={"archived": True}).status_code == 200
         expect(ana.locator(".status")).to_have_text("This room is archived")
         expect(ana.get_by_role("button", name="Send", exact=True)).to_be_disabled()
+
+
+def test_readme_page_on_another_local_port(start: Start, open_page: Callable[..., Page], tmp_path: Path) -> None:
+    url, _ = start("-m", "samsarix_chat_engine", "demo", "--no-browser")
+    snippet = re.search(r"```html\n(<!doctype html>.*?)```", (ROOT / "README.md").read_text(encoding="utf-8"), re.S)
+    assert snippet is not None
+    (tmp_path / "index.html").write_text(snippet[1].replace("http://127.0.0.1:8000", url), encoding="utf-8")
+    (tmp_path / "readyz").touch()
+    site, _ = start("-m", "http.server", "--directory", str(tmp_path), "--bind", "127.0.0.1")
+    chat = open_page(site.replace("127.0.0.1", "localhost")).locator("samsarix-chat")
+    say(chat, "Hello from my own page")
+    act(chat, "Hello from my own page", "React with tada")
+    expect(message(chat, "Hello from my own page").locator(".reactions")).to_have_text("🎉 1")
 
 
 def test_missing_room_and_missing_token_explain_themselves(start: Start, open_page: Callable[..., Page]) -> None:
